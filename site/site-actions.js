@@ -1,11 +1,13 @@
 import { hostedGraderUrl } from "./grader-config.js";
 
 const localSite = ["127.0.0.1", "localhost", "[::1]"].includes(new URL(import.meta.url).hostname);
-const grader = new URL(localSite ? "http://127.0.0.1:8000/" : (hostedGraderUrl ?? "/api/"), import.meta.url);
+export const graderNeedsSetup = !localSite && hostedGraderUrl === "";
+const grader = new URL(localSite ? "http://127.0.0.1:8000/" : (hostedGraderUrl || "/api/"), import.meta.url);
 export const pubkeyUrl = new URL("pubkey", grader);
 const submissionPath = (examId) => `exams/${encodeURIComponent(examId)}/submit`;
 
 async function graderRequest(path, options) {
+  if (graderNeedsSetup) throw new Error("The hosted grader needs to be configured.");
   return fetch(new URL(path, grader), { cache: "no-store", redirect: "error", ...options });
 }
 

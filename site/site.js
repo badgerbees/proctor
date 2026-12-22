@@ -1,4 +1,4 @@
-import { getAttestation, listExams, pubkeyUrl, submitSkillExam, takeBrowserCredentials } from "./site-actions.js";
+import { getAttestation, graderNeedsSetup, listExams, pubkeyUrl, submitSkillExam, takeBrowserCredentials } from "./site-actions.js";
 import { sha256Hex } from "./runtime/web-crypto.js";
 import { showDemoBadge } from "./badge-verifier.js";
 
@@ -135,6 +135,11 @@ function lockRun(busy) {
 }
 
 async function initializeExam() {
+  if (graderNeedsSetup) {
+    lockRun(true);
+    examStatus.textContent = "The site is online. Live exams will be available when the grader is connected.";
+    return;
+  }
   try {
     const { exams: [exam] } = await listExams();
     sourceLink.href = exam.source_url;
