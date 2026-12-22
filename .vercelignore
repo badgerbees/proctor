@@ -1,5 +1,7 @@
 agentic-web/
-grader/
+grader/.env*
+grader/data/
+grader/__pycache__/
 .venv/
 .env*
 dist/

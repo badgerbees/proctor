@@ -2,6 +2,7 @@ cryptography>=45
 fastapi>=0.115.6,<1
 httpx>=0.28,<1
 openai>=2.30,<3
+psycopg[binary]>=3.2,<4
 pypdf>=6.19,<7
 python-dotenv>=1,<2
 uvicorn>=0.34,<1

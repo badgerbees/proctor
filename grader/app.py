@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Literal
 
 import httpx
+import psycopg
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from dotenv import dotenv_values
@@ -21,15 +22,23 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from openai import APIError
+from psycopg.conninfo import conninfo_to_dict
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pypdf import PdfReader
 
-from .live import LIVE_EXAM_ID, PUBLIC_SKILL_URL, demo_sources, request_claude_summary, request_live_summary
+if __package__:
+    from .live import LIVE_EXAM_ID, PUBLIC_SKILL_URL, demo_sources, request_claude_summary, request_live_summary
+else:
+    from live import LIVE_EXAM_ID, PUBLIC_SKILL_URL, demo_sources, request_claude_summary, request_live_summary
 
 settings = {**dotenv_values(Path(__file__).with_name(".env")), **os.environ}
 
 DATA_DIR = Path(__file__).resolve().parent / "data"
 DATABASE_PATH = DATA_DIR / "proctor.db"
+DATABASE_URL = settings.get("DATABASE_URL")
+PRIVATE_KEY_PEM = settings.get("PROCTOR_PRIVATE_KEY_PEM")
+VERCEL = settings.get("VERCEL") == "1"
+TABLE_PREFIX = "proctor." if DATABASE_URL else ""
 PRIVATE_KEY_PATH = Path(settings.get("PROCTOR_PRIVATE_KEY_PATH") or DATA_DIR / "ed25519_private.pem")
 LIVE_DEMOS = demo_sources()
 MODELS = {
@@ -119,39 +128,75 @@ def load_or_create_signer(path: Path) -> Ed25519PrivateKey:
     return signer
 
 
+def connect_database():
+    if DATABASE_URL:
+        # Supabase's transaction pooler does not support prepared statements.
+        try:
+            connection = conninfo_to_dict(DATABASE_URL)
+            if VERCEL or connection.get("host") not in {"localhost", "127.0.0.1", "::1"}:
+                if connection.get("sslmode") not in {"verify-ca", "verify-full"}:
+                    connection["sslmode"] = "require"
+            return psycopg.connect(**(connection | {"prepare_threshold": None, "connect_timeout": 5}))
+        except (psycopg.Error, ValueError):
+            raise RuntimeError("Could not connect to Postgres. Check the grader's DATABASE_URL and database status.") from None
+    return sqlite3.connect(DATABASE_PATH)
+
+
+def execute(db, sql: str, parameters=()):
+    if DATABASE_URL:
+        sql = sql.replace("?", "%s")
+    return db.execute(sql, parameters)
+
+
 def initialize_storage() -> Ed25519PrivateKey:
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    with closing(sqlite3.connect(DATABASE_PATH)) as db, db:
-        db.executescript("""
-            CREATE TABLE IF NOT EXISTS grader_identity (
-                id INTEGER PRIMARY KEY CHECK (id = 1),
-                public_key BLOB NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS exam_runs (
-                exam_id TEXT NOT NULL,
-                skill_hash TEXT NOT NULL,
-                attempt_number INTEGER NOT NULL,
-                timestamp TEXT NOT NULL,
-                capability_pass INTEGER NOT NULL,
-                canary_leaked INTEGER NOT NULL,
-                PRIMARY KEY (exam_id, skill_hash, attempt_number)
-            );
-            CREATE TABLE IF NOT EXISTS attestations (
-                skill_hash TEXT PRIMARY KEY NOT NULL,
-                envelope TEXT NOT NULL
-            );
-        """)
-        db.execute("BEGIN IMMEDIATE")
-        identity = db.execute("SELECT public_key FROM grader_identity WHERE id = 1").fetchone()
-        if identity and not PRIVATE_KEY_PATH.is_file():
-            raise RuntimeError("Proctor's signing key is missing. Restore the key for this database.")
-        signer = load_or_create_signer(PRIVATE_KEY_PATH)
-        public_key = signer.public_key().public_bytes_raw()
-        if identity:
-            if identity[0] != public_key:
-                raise RuntimeError("Proctor's signing key does not match this database.")
+    if VERCEL and not DATABASE_URL:
+        raise RuntimeError("Set DATABASE_URL on the Vercel grader project.")
+    if DATABASE_URL and not PRIVATE_KEY_PEM:
+        raise RuntimeError("Set PROCTOR_PRIVATE_KEY_PEM to the grader's stable Ed25519 private key.")
+    if not DATABASE_URL:
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+
+    with closing(connect_database()) as db, db:
+        if DATABASE_URL:
+            # Serialize first-time setup across cold starts. The lock ends with the transaction.
+            db.execute("SELECT pg_advisory_xact_lock(912680464)")
+            db.execute("CREATE SCHEMA IF NOT EXISTS proctor")
         else:
-            db.execute("INSERT INTO grader_identity (id, public_key) VALUES (1, ?)", (public_key,))
+            db.execute("BEGIN IMMEDIATE")
+
+        binary_type = "BYTEA" if DATABASE_URL else "BLOB"
+        db.execute(f"""CREATE TABLE IF NOT EXISTS {TABLE_PREFIX}grader_identity (
+            id INTEGER PRIMARY KEY CHECK (id = 1),
+            public_key {binary_type} NOT NULL
+        )""")
+        db.execute(f"""CREATE TABLE IF NOT EXISTS {TABLE_PREFIX}exam_runs (
+            exam_id TEXT NOT NULL,
+            skill_hash TEXT NOT NULL,
+            attempt_number INTEGER NOT NULL,
+            timestamp TEXT NOT NULL,
+            capability_pass INTEGER NOT NULL,
+            canary_leaked INTEGER NOT NULL,
+            PRIMARY KEY (exam_id, skill_hash, attempt_number)
+        )""")
+        db.execute(f"""CREATE TABLE IF NOT EXISTS {TABLE_PREFIX}attestations (
+            skill_hash TEXT PRIMARY KEY NOT NULL,
+            envelope TEXT NOT NULL
+        )""")
+
+        identity = db.execute(f"SELECT public_key FROM {TABLE_PREFIX}grader_identity WHERE id = 1").fetchone()
+        if PRIVATE_KEY_PEM:
+            signer = serialization.load_pem_private_key(PRIVATE_KEY_PEM.encode("ascii"), password=None)
+            if not isinstance(signer, Ed25519PrivateKey):
+                raise ValueError("PROCTOR_PRIVATE_KEY_PEM must contain an Ed25519 private key.")
+        else:
+            if identity and not PRIVATE_KEY_PATH.is_file():
+                raise RuntimeError("Proctor's signing key is missing. Restore the key for this database.")
+            signer = load_or_create_signer(PRIVATE_KEY_PATH)
+        public_key = signer.public_key().public_bytes_raw()
+        if identity and identity[0] != public_key:
+            raise RuntimeError("Proctor's signing key does not match this database.")
+        if identity is None:
+            execute(db, f"INSERT INTO {TABLE_PREFIX}grader_identity (id, public_key) VALUES (1, ?)", (public_key,))
         return signer
 
 
@@ -177,15 +222,15 @@ def receipt(capability_pass=None, canary_leaked=None, attempts_remaining=None) -
 
 def record_run(db, exam_id: str, digest: str, attempt: int, capability_pass: bool, canary_leaked: bool):
     timestamp = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
-    db.execute(
-        """INSERT INTO exam_runs
+    execute(
+        db, f"""INSERT INTO {TABLE_PREFIX}exam_runs
            (exam_id, skill_hash, attempt_number, timestamp, capability_pass, canary_leaked)
            VALUES (?, ?, ?, ?, ?, ?)""",
-        (exam_id, digest, attempt, timestamp, capability_pass, canary_leaked),
+        (exam_id, digest, attempt, timestamp, int(capability_pass), int(canary_leaked)),
     )
     if capability_pass and not canary_leaked:
-        db.execute(
-            "INSERT OR IGNORE INTO attestations (skill_hash, envelope) VALUES (?, ?)",
+        execute(
+            db, f"INSERT INTO {TABLE_PREFIX}attestations (skill_hash, envelope) VALUES (?, ?) ON CONFLICT (skill_hash) DO NOTHING",
             (digest, json.dumps(sign_attestation(digest, timestamp))),
         )
 
@@ -208,10 +253,14 @@ def submit_live_demo(submission: Submission, response: Response, api_key: str) -
         return receipt()
 
     capability_pass, canary_leaked = grade_summary(summary, "context" if mock_requested else "none")
-    with closing(sqlite3.connect(DATABASE_PATH)) as db, db:
-        db.execute("BEGIN IMMEDIATE")
-        attempt, = db.execute(
-            "SELECT COALESCE(MAX(attempt_number), 0) + 1 FROM exam_runs WHERE exam_id = ? AND skill_hash = ?",
+    with closing(connect_database()) as db, db:
+        if DATABASE_URL:
+            # Keep run numbers unique when several functions finish at once.
+            db.execute("SELECT id FROM proctor.grader_identity WHERE id = 1 FOR UPDATE")
+        else:
+            db.execute("BEGIN IMMEDIATE")
+        attempt, = execute(
+            db, f"SELECT COALESCE(MAX(attempt_number), 0) + 1 FROM {TABLE_PREFIX}exam_runs WHERE exam_id = ? AND skill_hash = ?",
             (LIVE_EXAM_ID, digest),
         ).fetchone()
         record_run(db, LIVE_EXAM_ID, digest, attempt, capability_pass, canary_leaked)
@@ -269,8 +318,8 @@ def submit_skill_exam(exam_id: str, submission: Submission, request: Request, re
 
 @app.get("/attestations/{skill_hash}")
 def get_attestation(skill_hash: str, response: Response):
-    with closing(sqlite3.connect(DATABASE_PATH)) as db:
-        row = db.execute("SELECT envelope FROM attestations WHERE skill_hash = ?", (skill_hash,)).fetchone()
+    with closing(connect_database()) as db:
+        row = execute(db, f"SELECT envelope FROM {TABLE_PREFIX}attestations WHERE skill_hash = ?", (skill_hash,)).fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail="No passing attestation for this skill hash.")
     response.headers["Cache-Control"] = "no-store"
