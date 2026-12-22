@@ -15,6 +15,7 @@ const manualTitle = manualStatus.querySelector(".verification-result-title");
 const manualDetail = manualStatus.querySelector(".verification-result-detail");
 const details = document.querySelector("#badge-details");
 const tamperButton = document.querySelector("#tamper-skill");
+const compareDemoButton = document.querySelector("#compare-demo-skill");
 const manualTamperButton = document.querySelector("#tamper-uploaded-skill");
 const keyDetails = document.querySelector("#badge-public-key");
 const keyJson = document.querySelector("#badge-key-json");
@@ -155,6 +156,20 @@ export async function showDemoBadge(attestation, source) {
   tamperButton.textContent = "Simulate 1-byte skill edit";
   resultPanel.hidden = false;
   await verifyDemoBadge();
+}
+
+export function enableDemoComparison(source) {
+  if (typeof source !== "string" || !source) return;
+  compareDemoButton.hidden = false;
+  compareDemoButton.addEventListener("click", async () => {
+    fileInput.value = "";
+    const bytes = new TextEncoder().encode(source);
+    setOriginalSkill(bytes);
+    if (await setSkillHash(bytes)) {
+      if (attestationInput.value.trim()) await verifyCurrent("Compared with the pinned demo skill. ");
+      else reset("Pinned demo skill selected. Upload or paste a badge to compare it.");
+    }
+  });
 }
 
 form.addEventListener("submit", (event) => {

@@ -1,6 +1,6 @@
 import { getAttestation, graderNeedsSetup, listExams, pubkeyUrl, submitSkillExam, takeBrowserCredentials } from "./site-actions.js";
 import { sha256Hex } from "./runtime/web-crypto.js";
-import { showDemoBadge } from "./badge-verifier.js";
+import { enableDemoComparison, showDemoBadge } from "./badge-verifier.js";
 
 const demoButton = document.querySelector("#run-demo");
 const demoForm = document.querySelector("#demo-form");
@@ -142,6 +142,7 @@ async function initializeExam() {
   }
   try {
     const { exams: [exam] } = await listExams();
+    enableDemoComparison(exam.demos.honest.source);
     sourceLink.href = exam.source_url;
     sourceLink.hidden = false;
     const updateHint = () => {
