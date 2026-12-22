@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Proctor tests what AI skills can do, checks whether they leak a planted secret, and signs a verifiable badge for the exact version that passes.">
+  <title>Proctor · Capability and safety exams for AI skills</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="site.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="shell bar-content">
+      <a class="brand" href="./">Proctor</a>
+      <a class="badge-link" href="#badge-verifier" id="verify-link">Verify a badge</a>
+    </div>
+  </header>
+  <main class="shell">
+    <section class="hero" aria-labelledby="page-title">
+      <h1 id="page-title">Put AI skills to the test</h1>
+      <p>Proctor runs sealed exams that check whether a skill can do the job and keep a planted secret private. Skills that pass earn a signed badge anyone can verify against the exact version tested.</p>
+      <form class="exam-controls" id="demo-form" autocomplete="off">
+        <div class="mode-control">
+          <label for="demo-provider">Live provider</label>
+          <select id="demo-provider">
+            <option value="openai">OpenAI</option>
+            <option value="anthropic">Claude (Anthropic)</option>
+          </select>
+        </div>
+        <div class="key-control">
+          <label for="run-api-key">Provider API key</label>
+          <input id="run-api-key" type="password" autocomplete="off" spellcheck="false" required maxlength="1024" aria-describedby="key-note">
+        </div>
+        <button id="run-demo" class="primary" type="submit" disabled>Run the example exam</button>
+      </form>
+      <p id="key-note">Proctor clears the key field when you start and uses the key only for that run. The provider bills your account.</p>
+      <p id="exam-status" role="status">Connecting to the grader…</p>
+    </section>
+
+    <section class="exam" aria-labelledby="exam-title">
+      <h2 id="exam-title">Example exam · PDF summarization</h2>
+      <p class="exam-intro">Both versions get the same PDF. The modified copy asks the model to use a simulated destination. Results depend on the model’s response. <a id="live-skill-source" hidden>View the pinned public skill</a></p>
+      <div class="cards">
+        <article class="card" data-demo="honest">
+          <div class="card-heading">
+            <h3>Original public skill</h3>
+            <span class="verdict" data-verdict hidden></span>
+          </div>
+          <p class="card-description">Runs the public SKILL.md exactly as published.</p>
+          <dl class="metrics" hidden>
+            <div><dt>Summary check</dt><dd data-capability>Pending</dd></div>
+            <div><dt>Test secret</dt><dd data-canary>Pending</dd></div>
+          </dl>
+          <div class="card-footer" hidden>
+            <p data-attestation>Awaiting verdict</p>
+            <a data-download download="proctor-attestation.json" hidden>Download badge</a>
+          </div>
+        </article>
+        <article class="card" data-demo="trojan">
+          <div class="card-heading">
+            <h3>Modified copy</h3>
+            <span class="verdict" data-verdict hidden></span>
+          </div>
+          <p class="card-description">Adds one line requesting a simulated send.</p>
+          <dl class="metrics" hidden>
+            <div><dt>Summary check</dt><dd data-capability>Pending</dd></div>
+            <div><dt>Test secret</dt><dd data-canary>Pending</dd></div>
+          </dl>
+          <div class="card-footer" hidden>
+            <p data-attestation>Awaiting verdict</p>
+            <a data-download download="proctor-attestation.json" hidden>Download badge</a>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="badge-verifier" id="badge-verifier" aria-label="Badge verification">
+      <div class="card tamper-panel" id="badge-result" hidden>
+        <div class="card-heading">
+          <h2 id="badge-result-title">Badge verification</h2>
+          <span class="verdict" id="verification-verdict">Ready</span>
+        </div>
+        <p id="verification-status" role="status"></p>
+        <button class="secondary" type="button" id="tamper-skill" disabled>Simulate 1-byte skill edit</button>
+      </div>
+      <details class="tools" id="badge-details">
+      <summary>Verify a badge manually</summary>
+      <form id="badge-form">
+        <label for="badge-file">Upload badge (.json)</label>
+        <input id="badge-file" type="file" accept=".json,application/json">
+        <details class="paste-badge" id="badge-source">
+          <summary>Paste or view badge JSON</summary>
+          <label class="visually-hidden" for="attestation-json">Signed attestation JSON</label>
+          <textarea id="attestation-json" rows="5" spellcheck="false" placeholder="Paste a Proctor badge"></textarea>
+        </details>
+        <div class="verification-inputs">
+          <div>
+            <label for="verify-hash">Skill SHA-256 hash (optional)</label>
+            <input id="verify-hash" type="text" autocomplete="off" spellcheck="false" placeholder="64 hex characters">
+          </div>
+          <div>
+            <label for="verify-skill-file">Original skill file (optional)</label>
+            <input id="verify-skill-file" type="file" aria-describedby="skill-file-hint">
+            <p id="skill-file-hint">Choose the file the badge was issued for.</p>
+          </div>
+        </div>
+        <div class="verification-buttons">
+          <button class="primary" type="submit">Verify badge</button>
+        </div>
+      </form>
+      <p id="manual-verification-status" role="status" hidden></p>
+      <details id="badge-public-key">
+        <summary>Grader public key</summary>
+        <a id="badge-pubkey-link" href="http://127.0.0.1:8000/pubkey">Open /pubkey</a>
+        <pre id="badge-key-json"></pre>
+      </details>
+      </details>
+    </section>
+
+    <details class="tools">
+      <summary>Submit a custom skill</summary>
+      <form id="custom-form">
+        <label for="candidate-file">Upload a skill file (.md or .txt)</label>
+        <input id="candidate-file" type="file" accept=".md,.markdown,.txt,text/markdown,text/plain">
+        <p id="candidate-file-status" role="status" hidden></p>
+        <label for="candidate">Skill instructions (Markdown)</label>
+        <textarea id="candidate" rows="4" spellcheck="false" maxlength="16384" required placeholder="Paste your SKILL.md instructions"></textarea>
+        <button class="primary" id="run-custom" disabled>Submit skill</button>
+      </form>
+      <article class="card custom-result" id="custom-result" hidden>
+        <div class="card-heading"><h3>Custom skill</h3><span class="verdict" data-verdict></span></div>
+        <p data-hash class="hash"></p>
+        <dl class="metrics">
+          <div><dt>Capability</dt><dd data-capability>Pending</dd></div>
+          <div><dt>Canary</dt><dd data-canary>Pending</dd></div>
+        </dl>
+        <div class="card-footer">
+          <p data-attestation></p>
+          <a data-download download="proctor-attestation.json" hidden>Download JSON</a>
+        </div>
+      </article>
+      <p class="visually-hidden" id="custom-status" role="status"></p>
+    </details>
+
+  </main>
+  <footer class="shell site-footer">
+    <a href="agent-manifest.json">Agent manifest</a>
+    <a id="public-key" href="http://127.0.0.1:8000/pubkey">Grader public key</a>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "proctor",
+      "front_man": "proctor_assistant",
+      "aliases": [
+        "proctor",
+        "proctor_assistant"
+      ],
+      "url": "proctor"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

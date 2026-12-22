@@ -1,0 +1,7 @@
+{
+  "protocol": "nsdeploy-agent-mcp/v1",
+  "network": "proctor",
+  "front_man": "proctor_assistant",
+  "available": false,
+  "reason": "Proctor publishes static agent actions and a grader HTTP API."
+}

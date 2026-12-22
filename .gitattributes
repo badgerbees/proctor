@@ -1,0 +1,4 @@
+* text=auto eol=lf
+grader/exam.pdf binary
+grader/skills/summarization/SKILL.md -text
+site/runtime/** -text -whitespace

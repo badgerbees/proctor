@@ -1,0 +1,63 @@
+{
+  "brand": "Proctor",
+  "networks": [
+    {
+      "name": "proctor",
+      "front_man": "proctor_assistant",
+      "hocon": "./proctor.network.json",
+      "description": "Discover sealed exams, submit a skill, and verify its passing attestation.",
+      "tags": ["agentified-website"],
+      "sample_queries": [
+        "Which sealed exams are available?",
+        "Run the honest PDF summary demo.",
+        "Can you show me the private exam assertions?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Proctor uses its own grader and makes no peer agent calls."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "proctor",
+    "front_man": "proctor_assistant",
+    "available": false,
+    "reason": "Proctor publishes static agent actions and a grader HTTP API."
+  },
+  "theme": {"primary": "#343c69"},
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "proctor",
+        "front_man": "proctor_assistant",
+        "aliases": ["proctor", "proctor_assistant"],
+        "url": "proctor"
+      }
+    ],
+    "imports": [],
+    "link_updates": {"mode": "browser-local"}
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": ["list_exams", "submit_skill_exam", "get_attestation"]
+  }
+}
