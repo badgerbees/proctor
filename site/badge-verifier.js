@@ -9,13 +9,13 @@ const fileInput = document.querySelector("#verify-skill-file");
 const verdict = document.querySelector("#verification-verdict");
 const status = document.querySelector("#verification-status");
 const resultPanel = document.querySelector("#badge-result");
-const resultTitle = document.querySelector("#badge-result-title");
 const manualStatus = document.querySelector("#manual-verification-status");
 const manualIcon = manualStatus.querySelector(".verification-result-icon");
 const manualTitle = manualStatus.querySelector(".verification-result-title");
 const manualDetail = manualStatus.querySelector(".verification-result-detail");
 const details = document.querySelector("#badge-details");
 const tamperButton = document.querySelector("#tamper-skill");
+const manualTamperButton = document.querySelector("#tamper-uploaded-skill");
 const keyDetails = document.querySelector("#badge-public-key");
 const keyJson = document.querySelector("#badge-key-json");
 document.querySelector("#badge-pubkey-link").href = pubkeyUrl.href;
@@ -42,6 +42,8 @@ let originalSkill;
 let edited = false;
 let revision = 0;
 let hashRevision = 0;
+let demoSample;
+let demoRevision = 0;
 
 function loadKey() {
   publicKeyRequest ??= getPublicKey().then((key) => {
@@ -55,12 +57,8 @@ function loadKey() {
 }
 
 function renderResult(reason, message = messages[reason]) {
-  verdict.dataset.reason = reason;
-  const labels = { valid: "VALID", signature_valid: "Signature verified", ready: "Ready" };
-  verdict.dataset.state = reason === "valid" ? "pass" : labels[reason] ? "" : "fail";
-  verdict.textContent = labels[reason] ?? "INVALID";
-  status.textContent = message;
   const { tone, icon, title } = manualResults[reason];
+  manualStatus.dataset.reason = reason;
   manualStatus.dataset.tone = tone;
   manualIcon.textContent = icon;
   manualTitle.textContent = title;
@@ -115,26 +113,52 @@ function setOriginalSkill(bytes) {
   hashRevision += 1;
   originalSkill = bytes;
   edited = false;
-  tamperButton.disabled = !bytes;
-  tamperButton.hidden = !bytes;
-  tamperButton.textContent = "Simulate 1-byte skill edit";
+  manualTamperButton.disabled = !bytes;
+  manualTamperButton.hidden = !bytes;
+  manualTamperButton.textContent = "Simulate 1-byte skill edit";
+}
+
+function withTrailingSpace(bytes) {
+  const editedBytes = new Uint8Array(bytes.length + 1);
+  editedBytes.set(bytes);
+  editedBytes[bytes.length] = 0x20;
+  return editedBytes;
+}
+
+async function verifyDemoBadge() {
+  const run = ++demoRevision;
+  const { attestation, bytes, edited } = demoSample;
+  verdict.dataset.reason = "ready";
+  verdict.dataset.state = "";
+  verdict.textContent = "Checking";
+  status.textContent = "Checking the demo badge…";
+  tamperButton.disabled = true;
+  try {
+    const hash = await sha256Hex(edited ? withTrailingSpace(bytes) : bytes);
+    const reason = await verifyAttestation(attestation, await loadKey(), hash);
+    if (run !== demoRevision) return;
+    verdict.dataset.reason = reason;
+    verdict.dataset.state = reason === "valid" ? "pass" : "fail";
+    verdict.textContent = reason === "valid" ? "VALID" : "INVALID";
+    status.textContent = messages[reason];
+  } catch {
+    if (run !== demoRevision) return;
+    verdict.textContent = "Unavailable";
+    status.textContent = "Could not verify the demo badge.";
+  } finally {
+    if (run === demoRevision) tamperButton.disabled = false;
+  }
 }
 
 export async function showDemoBadge(attestation, source) {
-  resultTitle.textContent = "See what happens when a signed skill changes";
+  demoSample = { attestation, bytes: new TextEncoder().encode(source), edited: false };
+  tamperButton.textContent = "Simulate 1-byte skill edit";
   resultPanel.hidden = false;
-  attestationInput.value = JSON.stringify(attestation, null, 2);
-  badgeFile.value = "";
-  fileInput.value = "";
-  const bytes = new TextEncoder().encode(source);
-  setOriginalSkill(bytes);
-  if (await setSkillHash(bytes)) await verifyCurrent();
+  await verifyDemoBadge();
 }
 
 form.addEventListener("submit", (event) => {
   event.preventDefault();
-  resultTitle.textContent = "Badge verification";
-  resultPanel.hidden = false;
   verifyCurrent();
 });
 
@@ -151,8 +175,6 @@ badgeFile.addEventListener("change", async () => {
     const json = await file.text();
     if (badgeFile.files[0] !== file) return;
     attestationInput.value = json;
-    resultTitle.textContent = "Badge verification";
-    resultPanel.hidden = false;
     await verifyCurrent();
   } catch {
     if (badgeFile.files[0] === file) reset("Could not read the badge file.");
@@ -198,15 +220,17 @@ fileInput.addEventListener("change", async () => {
 });
 
 tamperButton.addEventListener("click", async () => {
+  if (!demoSample) return;
+  demoSample.edited = !demoSample.edited;
+  tamperButton.textContent = demoSample.edited ? "Restore original skill" : "Simulate 1-byte skill edit";
+  await verifyDemoBadge();
+});
+
+manualTamperButton.addEventListener("click", async () => {
   if (!originalSkill) return;
   edited = !edited;
-  tamperButton.textContent = edited ? "Restore original skill" : "Simulate 1-byte skill edit";
-  // Keep the source intact and add exactly one byte.
-  const bytes = edited ? new Uint8Array(originalSkill.length + 1) : originalSkill;
-  if (edited) {
-    bytes.set(originalSkill);
-    bytes[bytes.length - 1] = 0x20;
-  }
+  manualTamperButton.textContent = edited ? "Restore original skill" : "Simulate 1-byte skill edit";
+  const bytes = edited ? withTrailingSpace(originalSkill) : originalSkill;
   if (await setSkillHash(bytes)) {
     await verifyCurrent(edited ? "Added one trailing space to the skill. " : "Restored the original skill. ");
   }

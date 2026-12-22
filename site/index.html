@@ -78,7 +78,7 @@
     <section class="badge-verifier" id="badge-verifier" aria-label="Badge verification">
       <div class="card tamper-panel" id="badge-result" hidden>
         <div class="card-heading">
-          <h2 id="badge-result-title">Badge verification</h2>
+          <h2>Demo badge tamper check</h2>
           <span class="verdict" id="verification-verdict">Ready</span>
         </div>
         <p id="verification-status" role="status"></p>
@@ -86,7 +86,7 @@
       </div>
       <details class="tools" id="badge-details">
       <summary>Verify a badge manually</summary>
-      <form id="badge-form">
+      <form id="badge-form" autocomplete="off">
         <label for="badge-file">Upload badge (.json)</label>
         <input id="badge-file" type="file" accept=".json,application/json">
         <details class="paste-badge" id="badge-source">
@@ -107,6 +107,7 @@
         </div>
         <div class="verification-buttons">
           <button class="primary" type="submit">Verify badge</button>
+          <button class="secondary" type="button" id="tamper-uploaded-skill" disabled hidden>Simulate 1-byte skill edit</button>
         </div>
       </form>
       <div class="verification-result" id="manual-verification-status" role="status" aria-atomic="true" hidden>
