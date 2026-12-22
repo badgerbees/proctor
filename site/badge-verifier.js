@@ -11,6 +11,9 @@ const status = document.querySelector("#verification-status");
 const resultPanel = document.querySelector("#badge-result");
 const resultTitle = document.querySelector("#badge-result-title");
 const manualStatus = document.querySelector("#manual-verification-status");
+const manualIcon = manualStatus.querySelector(".verification-result-icon");
+const manualTitle = manualStatus.querySelector(".verification-result-title");
+const manualDetail = manualStatus.querySelector(".verification-result-detail");
 const details = document.querySelector("#badge-details");
 const tamperButton = document.querySelector("#tamper-skill");
 const keyDetails = document.querySelector("#badge-public-key");
@@ -24,6 +27,14 @@ const messages = {
   signature_invalid: "The attestation signature is invalid.",
   hash_mismatch: "Hash mismatch. The badge belongs to the original version of the skill.",
   missing_attestation: "Upload a badge JSON file or paste its contents.",
+};
+const manualResults = {
+  valid: { tone: "valid", icon: "✓", title: "Valid receipt" },
+  signature_valid: { tone: "partial", icon: "i", title: "Signature verified · version unchecked" },
+  hash_mismatch: { tone: "invalid", icon: "×", title: "Invalid for this skill version" },
+  signature_invalid: { tone: "invalid", icon: "×", title: "Invalid receipt" },
+  missing_attestation: { tone: "neutral", icon: "i", title: "Badge needed" },
+  ready: { tone: "neutral", icon: "i", title: "Verification status" },
 };
 
 let publicKeyRequest;
@@ -49,7 +60,11 @@ function renderResult(reason, message = messages[reason]) {
   verdict.dataset.state = reason === "valid" ? "pass" : labels[reason] ? "" : "fail";
   verdict.textContent = labels[reason] ?? "INVALID";
   status.textContent = message;
-  manualStatus.textContent = message;
+  const { tone, icon, title } = manualResults[reason];
+  manualStatus.dataset.tone = tone;
+  manualIcon.textContent = icon;
+  manualTitle.textContent = title;
+  manualDetail.textContent = message;
   manualStatus.hidden = false;
 }
 

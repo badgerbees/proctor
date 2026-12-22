@@ -109,7 +109,13 @@
           <button class="primary" type="submit">Verify badge</button>
         </div>
       </form>
-      <p id="manual-verification-status" role="status" hidden></p>
+      <div class="verification-result" id="manual-verification-status" role="status" aria-atomic="true" hidden>
+        <span class="verification-result-icon" aria-hidden="true"></span>
+        <div>
+          <strong class="verification-result-title"></strong>
+          <p class="verification-result-detail"></p>
+        </div>
+      </div>
       <details id="badge-public-key">
         <summary>Grader public key</summary>
         <a id="badge-pubkey-link" href="http://127.0.0.1:8000/pubkey">Open /pubkey</a>

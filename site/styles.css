@@ -81,6 +81,24 @@ h1 { margin: 0; max-width: 19ch; line-height: 1.02; font-size: clamp(2.4rem, 5.2
 #verification-status { margin-block: .6rem .85rem; }
 #badge-form { margin-top: .85rem; }
 #badge-form label { display: block; font-size: .9rem; font-weight: 650; }
+.verification-result {
+  display: flex;
+  align-items: flex-start;
+  gap: .8rem;
+  margin-block: .9rem 1rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--line);
+  border-inline-start: .3rem solid currentColor;
+  border-radius: .65rem;
+  color: var(--muted);
+  background: #fff;
+}
+.verification-result[data-tone="valid"] { color: #125038; background: #e5f6ec; border-color: #b3d9c5; border-inline-start-color: #208052; }
+.verification-result[data-tone="partial"] { color: #264977; background: #eaf2ff; border-color: #c1d4ee; border-inline-start-color: #4776ae; }
+.verification-result[data-tone="invalid"] { color: #832a27; background: #fcecea; border-color: #edc6c0; border-inline-start-color: #ab3e36; }
+.verification-result-icon { flex: 0 0 1.75rem; height: 1.75rem; display: grid; place-items: center; border-radius: 50%; border: 1px solid currentColor; font-weight: 750; }
+.verification-result-title { display: block; font-size: 1.05rem; }
+.verification-result-detail { margin: .15rem 0 0; font-size: .9rem; }
 #badge-file, #candidate-file { max-width: 100%; }
 .paste-badge { margin-top: .65rem; }
 .paste-badge summary { width: fit-content; cursor: pointer; color: var(--accent); }
